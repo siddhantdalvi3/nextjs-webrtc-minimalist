@@ -45,6 +45,8 @@
 		"react-dom": "^19.0.0",
 		"react-hook-form": "^7.56.1",
 		"recharts": "^2.15.3",
+		"socket.io": "^4.8.1",
+		"socket.io-client": "^4.8.1",
 		"sonner": "^2.0.3",
 		"tailwind-merge": "^3.2.0",
 		"ts-node": "^10.9.2",

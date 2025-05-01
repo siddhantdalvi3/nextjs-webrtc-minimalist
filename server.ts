@@ -3,6 +3,8 @@ import { parse } from "url";
 import next from "next";
 import { readFileSync } from "fs";
 import { join } from "path";
+import { WebsocketConnection } from "./ws/ws_utils"; // Will create this next
+import { Server } from "socket.io";
 
 const port = parseInt(process.env.PORT || "3000", 10);
 const dev = process.env.NODE_ENV !== "production";
@@ -26,6 +28,18 @@ app.prepare().then(() => {
 			handle(req, res, parsedUrl);
 		}
 	);
+
+	// Attach Socket.IO to the server instance
+	const io = new Server(server, {
+		cors: {
+			origin: "*", // Allow all origins for simplicity in dev, restrict in production
+		},
+		// path: "/mediasoup", // Consider removing if not using mediasoup specifically
+		transports: ["websocket"], // Force websocket transport
+	});
+
+	// Setup Socket.IO event handling
+	WebsocketConnection(io);
 
 	server.listen(port);
 

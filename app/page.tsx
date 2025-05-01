@@ -7,38 +7,29 @@ import ChatInterface from "@/components/chat-interface";
 import CallControls from "@/components/call-controls";
 import { Card, CardHeader, CardTitle, CardContent } from "@/components/ui/card";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
-import {
-	Accordion,
-	AccordionContent,
-	AccordionItem,
-	AccordionTrigger,
-} from "@/components/ui/accordion";
-import { Terminal, Settings } from "lucide-react";
+import { Input } from "@/components/ui/input"; // For room ID input
 import { Button } from "@/components/ui/button";
-import { Textarea } from "@/components/ui/textarea";
-import { Label } from "@/components/ui/label";
 import { useToast } from "@/hooks/use-toast";
+import { LogIn, LogOut } from "lucide-react"; // Icons for join/leave room
 
 // --- Component ---
 
 export default function Home() {
 	const { toast } = useToast();
 	const {
+		socket,
+		socketId,
+		roomId, // Current room ID from the hook
 		localStream,
-		remoteStream,
-		isCalling,
-		isCallActive,
+		remoteStreams, // Now an array of remote streams
+		isCallActive, // Indicates socket connection status primarily
 		isScreenSharing,
 		chatMessages,
-		connectionStatus,
-		localOfferSdpString, // Get SDP from hook
-		localAnswerSdpString, // Get SDP from hook
+		connectionStatus, // Represents peer connection state (simplified)
 		getMedia,
 		stopMedia,
-		createOffer,
-		handleOffer,
-		handleAnswer,
-		handleIceCandidate,
+		// createOffer, handleOffer, handleAnswer, handleIceCandidate, // No longer needed externally
+		joinRoom, // Function to join a room
 		handleHangUp,
 		toggleScreenSharing,
 		sendMessage,
@@ -47,11 +38,7 @@ export default function Home() {
 	// State for basic media controls (mute/video enable)
 	const [isMuted, setIsMuted] = useState(false);
 	const [isVideoEnabled, setIsVideoEnabled] = useState(true);
-
-	// State for mock signaling text areas (for receiving remote data)
-	const [remoteOfferSdp, setRemoteOfferSdp] = useState(""); // For remote offer input
-	const [remoteAnswerSdp, setRemoteAnswerSdp] = useState(""); // For remote answer input
-	const [remoteIceCandidateSdp, setRemoteIceCandidateSdp] = useState(""); // For remote candidates input
+	const [roomInput, setRoomInput] = useState("general-room"); // Default room input
 
 	// -- Media Control Handlers --
 	const toggleMute = useCallback(() => {
@@ -72,115 +59,66 @@ export default function Home() {
 		toast({ title: `Camera ${!isVideoEnabled ? "Enabled" : "Disabled"}` });
 	}, [localStream, isScreenSharing, isVideoEnabled, toast]);
 
-	// Function to initialize media and start call offer process
-	const startCallProcess = async () => {
-		const stream = await getMedia(); // Request media
+	// Function to initialize media (called when joining/starting)
+	const initializeMedia = async () => {
+		const stream = await getMedia();
 		if (stream) {
 			setIsVideoEnabled(true); // Assume video starts enabled
 			setIsMuted(false); // Assume audio starts unmuted
-			// Delay slightly to ensure state update before creating offer
-			setTimeout(() => {
-				createOffer();
-			}, 100); // Small delay
 		} else {
 			toast({
 				title: "Media Failed",
-				description: "Could not start call without media access.",
+				description: "Could not start without media access.",
 				variant: "destructive",
 			});
 		}
+		return !!stream; // Return success status
 	};
 
-	// --- Mock Signaling Handlers ---
-	const handleReceiveOffer = () => {
-		try {
-			const parsedOffer = JSON.parse(remoteOfferSdp); // Parse from the input field
-			if (parsedOffer.type === "offer" && parsedOffer.sdp) {
-				// We need local media before handling the offer
-				getMedia().then((stream) => {
-					if (stream) {
-						setIsVideoEnabled(true);
-						setIsMuted(false);
-						// Delay slightly to ensure state propagation
-						setTimeout(() => handleOffer(parsedOffer), 100);
-					} else {
-						toast({
-							title: "Media Error",
-							description: "Cannot accept call without media access.",
-							variant: "destructive",
-						});
-					}
-				});
-			} else {
-				throw new Error("Invalid offer format.");
-			}
-		} catch (e) {
-			console.error("Invalid Offer SDP:", e);
+	// Handler for joining a room
+	const handleJoinRoom = async () => {
+		if (!roomInput.trim()) {
 			toast({
-				title: "Signaling Error",
-				description: "Could not parse the provided offer SDP.",
+				title: "Invalid Room ID",
+				description: "Please enter a room ID.",
 				variant: "destructive",
 			});
+			return;
 		}
-	};
-
-	const handleReceiveAnswer = () => {
-		try {
-			const parsedAnswer = JSON.parse(remoteAnswerSdp); // Parse from the input field
-			if (parsedAnswer.type === "answer" && parsedAnswer.sdp) {
-				handleAnswer(parsedAnswer);
-			} else {
-				throw new Error("Invalid answer format.");
-			}
-		} catch (e) {
-			console.error("Invalid Answer SDP:", e);
+		const mediaReady = await initializeMedia();
+		if (mediaReady && joinRoom) {
+			joinRoom(roomInput.trim());
+			// Note: Connection to peers is handled within the hook via signaling
+		} else if (!mediaReady) {
 			toast({
-				title: "Signaling Error",
-				description: "Could not parse the provided answer SDP.",
+				title: "Join Failed",
+				description: "Cannot join room without media access.",
 				variant: "destructive",
 			});
 		}
 	};
 
-	const handleReceiveIceCandidate = () => {
-		try {
-			const candidates = JSON.parse(remoteIceCandidateSdp); // Parse from the input field
-			if (Array.isArray(candidates)) {
-				candidates.forEach((candidate) => {
-					if (
-						candidate.candidate &&
-						candidate.sdpMid &&
-						candidate.sdpMLineIndex !== undefined
-					) {
-						handleIceCandidate(candidate);
-					} else {
-						console.warn("Skipping invalid ICE candidate format:", candidate);
-					}
-				});
-			} else if (
-				candidates.candidate &&
-				candidates.sdpMid &&
-				candidates.sdpMLineIndex !== undefined
-			) {
-				// Handle single candidate object as well
-				handleIceCandidate(candidates);
-			} else {
-				throw new Error(
-					"Invalid ICE candidate format. Expecting an object or array of objects."
-				);
-			}
-			setRemoteIceCandidateSdp(""); // Clear after processing
-		} catch (e) {
-			console.error("Invalid ICE Candidate JSON:", e);
-			if (e instanceof Error) {
-				toast({
-					title: "Signaling Error",
-					description: `Could not parse ICE candidate(s): ${e.message}`,
-					variant: "destructive",
-				});
-			}
+	// Handler for leaving the room (which triggers handleHangUp)
+	const handleLeaveRoom = () => {
+		if (handleHangUp) {
+			handleHangUp(); // This closes connections and stops media
+			// Room state is cleared within the hook on socket disconnect/hangup
 		}
 	};
+
+	// Effect to initialize media when the component mounts and socket connects
+	useEffect(() => {
+		if (socket?.connected && !localStream) {
+			console.log("Socket connected, initializing media...");
+			initializeMedia();
+		}
+		// Clean up media on component unmount if socket wasn't handled by hook cleanup
+		// return () => {
+		//    if (!socket?.connected && localStream) { // Only if hook didn't clean up
+		//       stopMedia();
+		//    }
+		// };
+	}, [socket?.connected, localStream, initializeMedia, stopMedia]);
 
 	return (
 		<div className="h-screen w-screen flex flex-col bg-background text-foreground">
@@ -189,6 +127,38 @@ export default function Home() {
 				<h1 className="text-lg sm:text-xl font-semibold text-primary">
 					PeerLink
 				</h1>
+				{/* Room Input and Join/Leave Button */}
+				<div className="flex items-center gap-2">
+					{roomId ? (
+						<div className="flex items-center gap-2">
+							<span className="text-sm text-muted-foreground hidden sm:inline">
+								Room:
+							</span>
+							<span className="text-sm font-medium mr-2">{roomId}</span>
+							<Button onClick={handleLeaveRoom} variant="destructive" size="sm">
+								<LogOut className="h-4 w-4 mr-1 sm:mr-2" /> Leave
+							</Button>
+						</div>
+					) : (
+						<>
+							<Input
+								type="text"
+								placeholder="Enter Room ID"
+								value={roomInput}
+								onChange={(e) => setRoomInput(e.target.value)}
+								className="h-9 text-sm w-32 sm:w-40"
+								disabled={!!roomId || !isCallActive} // Disable if in room or socket not connected
+							/>
+							<Button
+								onClick={handleJoinRoom}
+								size="sm"
+								disabled={!isCallActive || !roomInput.trim()}
+							>
+								<LogIn className="h-4 w-4 mr-1 sm:mr-2" /> Join Room
+							</Button>
+						</>
+					)}
+				</div>
 				{/* Connection Status Alert */}
 				<Alert
 					variant={
@@ -198,187 +168,106 @@ export default function Home() {
 							? "destructive"
 							: "default"
 					}
-					className="max-w-[150px] sm:max-w-xs text-xs py-1 px-2"
+					className="max-w-[120px] sm:max-w-[150px] text-xs py-1 px-2"
 				>
-					<Terminal className="h-3 w-3" />
-					<AlertTitle className="text-xs hidden sm:block">Status:</AlertTitle>
+					{/* <Terminal className="h-3 w-3" /> */}
+					<AlertTitle className="text-xs sr-only">Status:</AlertTitle>
 					<AlertDescription className="text-xs truncate">
-						{connectionStatus}
+						Peers: {connectionStatus}
 					</AlertDescription>
 				</Alert>
 			</header>
 
 			{/* Main Content Area */}
-			{/* Stacks vertically on small screens, row on medium and up */}
 			<main className="flex-grow flex flex-col md:flex-row overflow-hidden">
-				{/* Video Area (Takes up most space) */}
+				{/* Video Grid Area */}
 				<div className="flex-grow flex flex-col items-center justify-center relative p-2 sm:p-4 bg-muted/40 min-h-0 md:min-h-full">
-					{/* Remote Video (Main View) */}
-					<VideoPlayer
-						stream={remoteStream}
-						isLocal={false}
-						className="w-full h-full max-w-full max-h-full object-contain" // Fill area, maintain aspect ratio
-					/>
+					{/* Dynamic Video Grid */}
+					<div
+						className={`grid gap-2 sm:gap-4 w-full h-full ${
+							remoteStreams.length === 0
+								? "grid-cols-1 grid-rows-1" // Only local video
+								: remoteStreams.length === 1
+								? "grid-cols-1 grid-rows-1" // Local PIP over single remote
+								: remoteStreams.length === 2
+								? "grid-cols-2 grid-rows-1" // Local + 2 remotes
+								: remoteStreams.length === 3
+								? "grid-cols-2 grid-rows-2" // Local + 3 remotes (common layout)
+								: remoteStreams.length <= 5
+								? "grid-cols-3 grid-rows-2" // Up to 6 total
+								: "grid-cols-3 grid-rows-3" // Up to 9 total
+						} place-items-center overflow-hidden`}
+					>
+						{/* Local Video (Always present, position might change) */}
+						<div
+							className={`relative w-full h-full rounded-md overflow-hidden shadow-lg border border-border ${
+								remoteStreams.length === 1
+									? "absolute top-2 right-2 sm:top-4 sm:right-4 w-24 h-auto sm:w-32 md:w-40 lg:w-48 z-10 aspect-video" // PIP mode
+									: "aspect-video" // Grid mode
+							}`}
+						>
+							<VideoPlayer
+								stream={localStream}
+								isLocal={true}
+								isScreen={isScreenSharing}
+								muted={true}
+								className="w-full h-full"
+							/>
+						</div>
 
-					{/* Local Video (Self View Overlay - smaller on mobile) */}
-					<div className="absolute top-2 right-2 sm:top-4 sm:right-4 w-24 h-auto sm:w-32 md:w-40 lg:w-48 z-10 rounded-md overflow-hidden shadow-lg border border-border">
-						<VideoPlayer
-							stream={localStream}
-							isLocal={true}
-							isScreen={isScreenSharing}
-							muted={true}
-							className="aspect-video" // Maintain aspect ratio for self-view
-						/>
+						{/* Remote Videos */}
+						{remoteStreams.map((stream, index) => (
+							<div
+								key={stream.id || `remote-${index}`}
+								className="relative w-full h-full aspect-video rounded-md overflow-hidden shadow-lg border border-border"
+							>
+								<VideoPlayer
+									stream={stream}
+									isLocal={false}
+									className="w-full h-full"
+								/>
+							</div>
+						))}
+						{/* Placeholder if only local video is shown in grid mode */}
+						{remoteStreams.length === 0 && (
+							<div className="absolute inset-0 flex items-center justify-center text-muted-foreground">
+								Waiting for others...
+							</div>
+						)}
 					</div>
 
-					{/* Call Controls (Bottom Center) */}
-					<footer className="absolute bottom-2 sm:bottom-4 left-1/2 transform -translate-x-1/2 z-20">
-						<CallControls
-							isCallActive={isCallActive}
-							isCalling={isCalling}
-							isMuted={isMuted}
-							isVideoEnabled={isVideoEnabled}
-							isScreenSharing={isScreenSharing}
-							onStartCall={startCallProcess} // Use the combined function
-							onHangUp={handleHangUp}
-							onToggleMute={toggleMute}
-							onToggleVideo={toggleVideo}
-							onToggleScreenShare={toggleScreenSharing}
-						/>
-					</footer>
+					{/* Call Controls (Bottom Center) - Show when socket is active */}
+					{isCallActive && (
+						<footer className="absolute bottom-2 sm:bottom-4 left-1/2 transform -translate-x-1/2 z-20">
+							<CallControls
+								isCallActive={!!roomId && connectionStatus === "connected"} // Active if in room and connected to peers
+								isCalling={false} // 'isCalling' concept less relevant with auto-connect
+								isMuted={isMuted}
+								isVideoEnabled={isVideoEnabled}
+								isScreenSharing={isScreenSharing}
+								onStartCall={() => {}} // Start call implicitly handled by joining room
+								onHangUp={handleLeaveRoom} // Hangup means leaving the room
+								onToggleMute={toggleMute}
+								onToggleVideo={toggleVideo}
+								onToggleScreenShare={toggleScreenSharing}
+								disableStartCall={true} // Disable explicit start button
+								mediaActive={!!localStream} // Enable controls if media is active
+							/>
+						</footer>
+					)}
 				</div>
 
-				{/* Chat & Signaling Area (Right Sidebar on md+, Bottom section on sm) */}
-				{/* Takes fixed width on md+, full width and limited height on sm */}
+				{/* Chat Area (Right Sidebar) */}
 				<aside className="w-full md:w-80 border-t md:border-t-0 md:border-l flex flex-col bg-card shrink-0 h-1/3 md:h-full overflow-y-auto">
-					{/* Chat Interface (Takes available space) */}
 					<ChatInterface
 						messages={chatMessages}
 						onSendMessage={sendMessage}
-						disabled={!isCallActive}
+						// Disabled if not in a room or no peers connected? Or just if socket is down?
+						// Let's disable if not in a room OR connection state isn't 'connected'
+						disabled={!roomId || connectionStatus !== "connected"}
 						className="flex-grow min-h-0"
-					/>{" "}
-					{/* Ensure chat grows and scrolls */}
-					{/* Signaling UI (Accordion) */}
-					<Accordion type="single" collapsible className="w-full border-t p-2">
-						<AccordionItem value="signaling">
-							<AccordionTrigger className="text-sm px-2 py-1 hover:no-underline">
-								<Settings className="h-4 w-4 mr-2" /> Manual Signaling (Dev)
-							</AccordionTrigger>
-							<AccordionContent className="px-2 space-y-3 pt-2 text-xs">
-								{" "}
-								{/* Ensure text is small */}
-								{/* Offer Area */}
-								<div>
-									<Label htmlFor="offerSdp" className="text-xs">
-										Offer SDP (Copy & Send)
-									</Label>
-									<Textarea
-										id="offerSdp"
-										value={localOfferSdpString}
-										readOnly
-										rows={3}
-										placeholder="Generated Offer SDP..."
-										className="text-xs"
-									/>
-									{/* <p className="text-xs text-muted-foreground mt-1">Copy this and send to Peer B.</p> */}
-								</div>
-								<div>
-									<Label htmlFor="remoteOfferSdp" className="text-xs">
-										Remote Offer SDP (Paste)
-									</Label>
-									<Textarea
-										id="remoteOfferSdp"
-										value={remoteOfferSdp}
-										onChange={(e) => setRemoteOfferSdp(e.target.value)}
-										rows={3}
-										placeholder="Paste Offer SDP from other peer..."
-										className="text-xs"
-									/>
-									<Button
-										onClick={handleReceiveOffer}
-										disabled={
-											isCallActive ||
-											isCalling ||
-											!remoteOfferSdp ||
-											!!localOfferSdpString
-										}
-										size="sm"
-										className="mt-1 text-xs w-full"
-									>
-										Receive Offer & Answer
-									</Button>
-								</div>
-								{/* Answer Area */}
-								<div>
-									<Label htmlFor="answerSdp" className="text-xs">
-										Answer SDP (Copy & Send)
-									</Label>
-									<Textarea
-										id="answerSdp"
-										value={localAnswerSdpString}
-										readOnly
-										rows={3}
-										placeholder="Generated Answer SDP..."
-										className="text-xs"
-									/>
-									{/* <p className="text-xs text-muted-foreground mt-1">Copy this and send back to Peer A.</p> */}
-								</div>
-								<div>
-									<Label htmlFor="remoteAnswerSdp" className="text-xs">
-										Remote Answer SDP (Paste)
-									</Label>
-									<Textarea
-										id="remoteAnswerSdp"
-										value={remoteAnswerSdp}
-										onChange={(e) => setRemoteAnswerSdp(e.target.value)}
-										rows={3}
-										placeholder="Paste Answer SDP from other peer..."
-										className="text-xs"
-									/>
-									<Button
-										onClick={handleReceiveAnswer}
-										disabled={
-											isCallActive ||
-											!isCalling ||
-											!remoteAnswerSdp ||
-											!!localAnswerSdpString
-										}
-										size="sm"
-										className="mt-1 text-xs w-full"
-									>
-										Receive Answer
-									</Button>
-								</div>
-								{/* ICE Candidate Area */}
-								<div>
-									<Label htmlFor="iceCandidateSdp" className="text-xs">
-										Remote ICE Candidates (Paste JSON)
-									</Label>
-									<Textarea
-										id="iceCandidateSdp"
-										value={remoteIceCandidateSdp}
-										onChange={(e) => setRemoteIceCandidateSdp(e.target.value)}
-										rows={3}
-										placeholder="Paste candidate(s) JSON..."
-										className="text-xs"
-									/>
-									<Button
-										onClick={handleReceiveIceCandidate}
-										disabled={
-											!remoteIceCandidateSdp ||
-											connectionStatus === "connected" ||
-											connectionStatus === "closed"
-										}
-										size="sm"
-										className="mt-1 text-xs w-full"
-									>
-										Add Candidate(s)
-									</Button>
-								</div>
-							</AccordionContent>
-						</AccordionItem>
-					</Accordion>
+					/>
+					{/* Removed Manual Signaling UI */}
 				</aside>
 			</main>
 		</div>

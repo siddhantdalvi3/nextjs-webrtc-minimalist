@@ -11,6 +11,7 @@ interface VideoPlayerProps {
 	isScreen?: boolean; // Optional prop to indicate screen share
 	muted?: boolean; // Propagate muted attribute
 	className?: string;
+	peerId?: string; // Optional peer ID for remote streams
 }
 
 const VideoPlayer: FC<VideoPlayerProps> = ({
@@ -19,21 +20,37 @@ const VideoPlayer: FC<VideoPlayerProps> = ({
 	isScreen = false,
 	muted = false,
 	className,
+	peerId,
 }) => {
 	const videoRef = useRef<HTMLVideoElement>(null);
 
 	useEffect(() => {
 		if (videoRef.current && stream) {
-			videoRef.current.srcObject = stream;
-			// Autoplay might require user interaction or specific browser policies
-			videoRef.current.play().catch((error) => {
-				console.warn("Video autoplay prevented:", error);
-				// You might want to show a play button or prompt the user
-			});
+			if (videoRef.current.srcObject !== stream) {
+				console.log(
+					`Assigning stream ${stream.id} to video element (isLocal: ${isLocal}, peerId: ${peerId})`
+				);
+				videoRef.current.srcObject = stream;
+				videoRef.current.play().catch((error) => {
+					console.warn("Video autoplay prevented:", error);
+				});
+			}
 		} else if (videoRef.current) {
-			videoRef.current.srcObject = null; // Clear stream if null
+			if (videoRef.current.srcObject !== null) {
+				console.log(
+					`Clearing stream from video element (isLocal: ${isLocal}, peerId: ${peerId})`
+				);
+				videoRef.current.srcObject = null; // Clear stream if null or changed
+			}
 		}
-	}, [stream]);
+	}, [stream, isLocal, peerId]); // Depend on stream, isLocal, peerId
+
+	const getDisplayName = () => {
+		if (isLocal) return isScreen ? "You (Screen)" : "You";
+		if (peerId)
+			return `${peerId.substring(0, 6)}... ${isScreen ? "(Screen)" : ""}`;
+		return `Remote ${isScreen ? "(Screen)" : ""}`;
+	};
 
 	return (
 		// Ensure relative positioning and background
@@ -51,9 +68,7 @@ const VideoPlayer: FC<VideoPlayerProps> = ({
 				className="h-full w-full object-contain" // Use object-contain generally
 				// Apply object-cover specifically for the local preview if not screen sharing
 				style={isLocal && !isScreen ? { objectFit: "cover" } : {}}
-				aria-label={`${isLocal ? "Local" : "Remote"} ${
-					isScreen ? "screen share" : "video"
-				} feed`}
+				aria-label={`${getDisplayName()} video feed`}
 			/>
 			{/* Placeholder/Indicator */}
 			{!stream && (
@@ -63,14 +78,15 @@ const VideoPlayer: FC<VideoPlayerProps> = ({
 					) : (
 						<User className="h-12 w-12 sm:h-16 sm:w-16 opacity-40" />
 					)}
-					<span className="mt-2 text-xs sm:text-sm">
-						{isLocal ? "Your " : "Remote "} {isScreen ? "Screen" : "Video"} Feed
+					<span className="mt-2 text-xs sm:text-sm">{getDisplayName()}</span>
+					<span className="mt-1 text-[10px] sm:text-xs opacity-60">
+						No Signal
 					</span>
 				</div>
 			)}
 			{/* Label (Adjust size and position) */}
 			<div className="absolute bottom-1 left-1 sm:bottom-2 sm:left-2 bg-black/60 text-white text-[10px] sm:text-xs px-1 sm:px-1.5 py-0.5 rounded">
-				{isLocal ? "You" : "Remote"} {isScreen ? "(Screen)" : ""}
+				{getDisplayName()}
 			</div>
 		</div>
 	);
