@@ -1,17 +1,23 @@
 "use client"; // This page needs client-side interaction for WebRTC
 
-import React, { useState, useRef, useCallback } from "react";
+import React, { useState, useEffect, useRef, useCallback } from "react";
+import { useWebRTC } from "@/hooks/use-webrtc";
 import VideoPlayer from "@/components/video-player";
 import ChatInterface from "@/components/chat-interface";
 import CallControls from "@/components/call-controls";
 import { Card, CardHeader, CardTitle, CardContent } from "@/components/ui/card";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
-import { Terminal } from "lucide-react";
+import {
+	Accordion,
+	AccordionContent,
+	AccordionItem,
+	AccordionTrigger,
+} from "@/components/ui/accordion";
+import { Terminal, Settings } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { Label } from "@/components/ui/label";
 import { useToast } from "@/hooks/use-toast";
-import { useWebRTC } from "@/hooks/use-webrtc";
 
 // --- Component ---
 
@@ -41,10 +47,6 @@ export default function Home() {
 	// State for basic media controls (mute/video enable)
 	const [isMuted, setIsMuted] = useState(false);
 	const [isVideoEnabled, setIsVideoEnabled] = useState(true);
-
-	// Refs for video elements (optional, direct binding is also possible)
-	const localVideoRef = useRef<HTMLVideoElement>(null);
-	const remoteVideoRef = useRef<HTMLVideoElement>(null);
 
 	// State for mock signaling text areas (for receiving remote data)
 	const [remoteOfferSdp, setRemoteOfferSdp] = useState(""); // For remote offer input
@@ -76,14 +78,8 @@ export default function Home() {
 		if (stream) {
 			setIsVideoEnabled(true); // Assume video starts enabled
 			setIsMuted(false); // Assume audio starts unmuted
-			// The createOffer logic is now inside the hook,
-			// but we still need to trigger it.
-			// We also need to wait for getMedia to finish setting the localStream
-			// A slight delay or a state check might be needed if createOffer relies immediately on localStream
-			// For simplicity, let's assume the hook handles the timing or call createOffer after a short delay/effect.
-			// Or better: modify the hook so createOffer can be called safely after getMedia resolves.
+			// Delay slightly to ensure state update before creating offer
 			setTimeout(() => {
-				// Using setTimeout as a simple way to ensure state update
 				createOffer();
 			}, 100); // Small delay
 		} else {
@@ -96,8 +92,6 @@ export default function Home() {
 	};
 
 	// --- Mock Signaling Handlers ---
-
-	// In a real app, these would be triggered by messages from the signaling server.
 	const handleReceiveOffer = () => {
 		try {
 			const parsedOffer = JSON.parse(remoteOfferSdp); // Parse from the input field
@@ -188,167 +182,205 @@ export default function Home() {
 		}
 	};
 
-	// --- Effects ---
-	// No longer need the effect trying to access internal ref.
-	// The hook now provides localOfferSdpString and localAnswerSdpString directly.
-
 	return (
-		<div className="container mx-auto p-4 min-h-screen flex flex-col gap-4">
-			<header className="text-center py-4">
-				<h1 className="text-3xl font-bold text-primary">PeerLink</h1>
-				<p className="text-muted-foreground">WebRTC Video, Voice & Chat</p>
+		<div className="h-screen w-screen flex flex-col bg-background text-foreground">
+			{/* Header - Simplified */}
+			<header className="flex items-center justify-between p-3 border-b">
+				<h1 className="text-xl font-semibold text-primary">PeerLink</h1>
+				{/* Connection Status Alert */}
+				<Alert
+					variant={
+						connectionStatus === "connected"
+							? "default"
+							: connectionStatus === "failed"
+							? "destructive"
+							: "default"
+					}
+					className="max-w-xs text-xs py-1 px-2"
+				>
+					<Terminal className="h-3 w-3" />
+					<AlertTitle className="text-xs">
+						Status: {connectionStatus}
+					</AlertTitle>
+				</Alert>
 			</header>
 
-			{/* Connection Status Alert */}
-			<Alert
-				variant={
-					connectionStatus === "connected"
-						? "default"
-						: connectionStatus === "failed"
-						? "destructive"
-						: "default"
-				}
-				className="mb-4"
-			>
-				<Terminal className="h-4 w-4" />
-				<AlertTitle>Connection Status: {connectionStatus}</AlertTitle>
-				<AlertDescription>
-					{connectionStatus === "new" && "Initializing connection..."}
-					{connectionStatus === "connecting" &&
-						"Attempting to connect to peer..."}
-					{connectionStatus === "connected" && "Successfully connected."}
-					{connectionStatus === "disconnected" && "Not connected."}
-					{connectionStatus === "failed" &&
-						"Connection failed. Please check signaling or network."}
-					{connectionStatus === "closed" && "Connection closed."}
-				</AlertDescription>
-			</Alert>
-
-			{/* Mock Signaling UI */}
-			<Card>
-				<CardHeader>
-					<CardTitle>Mock Signaling (Manual Copy/Paste)</CardTitle>
-				</CardHeader>
-				<CardContent className="space-y-4">
-					{/* Offer Area */}
-					<div>
-						<Label htmlFor="offerSdp">
-							Offer SDP (From Peer A: Copy this &amp; Paste below for Peer B.
-							For Peer B: Paste Peer A's offer here.)
-						</Label>
-						<Textarea
-							id="offerSdp"
-							value={localOfferSdpString}
-							onChange={(e) => setRemoteOfferSdp(e.target.value)}
-							rows={4}
-							placeholder="Generated Offer SDP appears here (if Peer A) / Paste Peer A's Offer SDP here (if Peer B)"
-							readOnly={!!localOfferSdpString}
-						/>
-						<Button
-							onClick={handleReceiveOffer}
-							disabled={
-								isCallActive ||
-								isCalling ||
-								!remoteOfferSdp ||
-								!!localOfferSdpString
-							}
-							className="mt-2"
-						>
-							Receive Offer (Peer B)
-						</Button>
-					</div>
-					{/* Answer Area */}
-					<div>
-						<Label htmlFor="answerSdp">
-							Answer SDP (From Peer B: Copy this &amp; Paste below for Peer A.
-							For Peer A: Paste Peer B's answer here.)
-						</Label>
-						<Textarea
-							id="answerSdp"
-							value={localAnswerSdpString}
-							onChange={(e) => setRemoteAnswerSdp(e.target.value)}
-							rows={4}
-							placeholder="Generated Answer SDP appears here (if Peer B) / Paste Peer B's Answer SDP here (if Peer A)"
-							readOnly={!!localAnswerSdpString}
-						/>
-						<Button
-							onClick={handleReceiveAnswer}
-							disabled={
-								isCallActive ||
-								!isCalling ||
-								!remoteAnswerSdp ||
-								!!localAnswerSdpString
-							}
-							className="mt-2"
-						>
-							Receive Answer (Peer A)
-						</Button>
-					</div>
-					{/* ICE Candidate Area */}
-					<div>
-						<Label htmlFor="iceCandidateSdp">
-							Remote ICE Candidates (Paste candidates from other peer here, JSON
-							array or single object)
-						</Label>
-						<Textarea
-							id="iceCandidateSdp"
-							value={remoteIceCandidateSdp}
-							onChange={(e) => setRemoteIceCandidateSdp(e.target.value)}
-							rows={4}
-							placeholder="Paste received ICE candidates here (JSON format)..."
-						/>
-						<Button
-							onClick={handleReceiveIceCandidate}
-							disabled={
-								!remoteIceCandidateSdp ||
-								connectionStatus === "connected" ||
-								connectionStatus === "closed"
-							}
-							className="mt-2"
-						>
-							Add Remote Candidates
-						</Button>
-					</div>
-				</CardContent>
-			</Card>
-
-			<main className="flex-grow grid grid-cols-1 md:grid-cols-3 gap-4">
-				{/* Video Area */}
-				<div className="md:col-span-2 flex flex-col gap-4">
+			{/* Main Content Area */}
+			<main className="flex-grow flex overflow-hidden">
+				{/* Video Area (Center) */}
+				<div className="flex-grow flex flex-col items-center justify-center relative p-4 bg-muted/40">
+					{/* Remote Video (Main View) */}
 					<VideoPlayer
-						stream={localStream}
-						isLocal={true}
-						isScreen={isScreenSharing}
-						muted={true}
-						className="border-2 border-primary"
+						stream={remoteStream}
+						isLocal={false}
+						className="w-full h-full max-w-full max-h-full object-contain" // Fill area, maintain aspect ratio
 					/>
-					<VideoPlayer stream={remoteStream} isLocal={false} />
+
+					{/* Local Video (Self View Overlay) */}
+					<div className="absolute top-4 right-4 w-40 h-auto md:w-48 z-10 rounded-md overflow-hidden shadow-lg border border-border">
+						<VideoPlayer
+							stream={localStream}
+							isLocal={true}
+							isScreen={isScreenSharing}
+							muted={true}
+							className="aspect-video" // Maintain aspect ratio for self-view
+						/>
+					</div>
+
+					{/* Call Controls (Bottom Center) */}
+					<footer className="absolute bottom-4 left-1/2 transform -translate-x-1/2 z-20">
+						<CallControls
+							isCallActive={isCallActive}
+							isCalling={isCalling}
+							isMuted={isMuted}
+							isVideoEnabled={isVideoEnabled}
+							isScreenSharing={isScreenSharing}
+							onStartCall={startCallProcess} // Use the combined function
+							onHangUp={handleHangUp}
+							onToggleMute={toggleMute}
+							onToggleVideo={toggleVideo}
+							onToggleScreenShare={toggleScreenSharing}
+						/>
+					</footer>
 				</div>
 
-				{/* Chat Area */}
-				<div className="md:col-span-1 h-[60vh] md:h-auto">
+				{/* Chat & Signaling Area (Right Sidebar) */}
+				<aside className="w-80 border-l flex flex-col bg-card">
+					{/* Chat Interface */}
 					<ChatInterface
 						messages={chatMessages}
 						onSendMessage={sendMessage}
 						disabled={!isCallActive}
+						className="flex-grow"
 					/>
-				</div>
-			</main>
 
-			<footer className="py-4 sticky bottom-0 bg-background/80 backdrop-blur-sm">
-				<CallControls
-					isCallActive={isCallActive}
-					isCalling={isCalling}
-					isMuted={isMuted}
-					isVideoEnabled={isVideoEnabled}
-					isScreenSharing={isScreenSharing}
-					onStartCall={startCallProcess} // Use the combined function
-					onHangUp={handleHangUp}
-					onToggleMute={toggleMute}
-					onToggleVideo={toggleVideo}
-					onToggleScreenShare={toggleScreenSharing}
-				/>
-			</footer>
+					{/* Signaling UI (Accordion) */}
+					<Accordion type="single" collapsible className="w-full border-t p-2">
+						<AccordionItem value="signaling">
+							<AccordionTrigger className="text-sm px-2 py-1 hover:no-underline">
+								<Settings className="h-4 w-4 mr-2" /> Manual Signaling
+								(Advanced)
+							</AccordionTrigger>
+							<AccordionContent className="px-2 space-y-3 pt-2">
+								{/* Offer Area */}
+								<div>
+									<Label htmlFor="offerSdp" className="text-xs">
+										Offer SDP (Caller A)
+									</Label>
+									<Textarea
+										id="offerSdp"
+										value={localOfferSdpString}
+										readOnly
+										rows={3}
+										placeholder="Generated Offer SDP..."
+										className="text-xs"
+									/>
+									<p className="text-xs text-muted-foreground mt-1">
+										Copy this and send to Peer B.
+									</p>
+								</div>
+								<div>
+									<Label htmlFor="remoteOfferSdp" className="text-xs">
+										Remote Offer SDP (Receiver B)
+									</Label>
+									<Textarea
+										id="remoteOfferSdp"
+										value={remoteOfferSdp}
+										onChange={(e) => setRemoteOfferSdp(e.target.value)}
+										rows={3}
+										placeholder="Paste Offer SDP from Peer A here..."
+										className="text-xs"
+									/>
+									<Button
+										onClick={handleReceiveOffer}
+										disabled={
+											isCallActive ||
+											isCalling ||
+											!remoteOfferSdp ||
+											!!localOfferSdpString
+										}
+										size="sm"
+										className="mt-1 text-xs w-full"
+									>
+										Receive Offer & Create Answer
+									</Button>
+								</div>
+
+								{/* Answer Area */}
+								<div>
+									<Label htmlFor="answerSdp" className="text-xs">
+										Answer SDP (Receiver B)
+									</Label>
+									<Textarea
+										id="answerSdp"
+										value={localAnswerSdpString}
+										readOnly
+										rows={3}
+										placeholder="Generated Answer SDP..."
+										className="text-xs"
+									/>
+									<p className="text-xs text-muted-foreground mt-1">
+										Copy this and send back to Peer A.
+									</p>
+								</div>
+								<div>
+									<Label htmlFor="remoteAnswerSdp" className="text-xs">
+										Remote Answer SDP (Caller A)
+									</Label>
+									<Textarea
+										id="remoteAnswerSdp"
+										value={remoteAnswerSdp}
+										onChange={(e) => setRemoteAnswerSdp(e.target.value)}
+										rows={3}
+										placeholder="Paste Answer SDP from Peer B here..."
+										className="text-xs"
+									/>
+									<Button
+										onClick={handleReceiveAnswer}
+										disabled={
+											isCallActive ||
+											!isCalling ||
+											!remoteAnswerSdp ||
+											!!localAnswerSdpString
+										}
+										size="sm"
+										className="mt-1 text-xs w-full"
+									>
+										Receive Answer
+									</Button>
+								</div>
+
+								{/* ICE Candidate Area */}
+								<div>
+									<Label htmlFor="iceCandidateSdp" className="text-xs">
+										Remote ICE Candidates (Paste JSON)
+									</Label>
+									<Textarea
+										id="iceCandidateSdp"
+										value={remoteIceCandidateSdp}
+										onChange={(e) => setRemoteIceCandidateSdp(e.target.value)}
+										rows={3}
+										placeholder="Paste candidate(s) from other peer..."
+										className="text-xs"
+									/>
+									<Button
+										onClick={handleReceiveIceCandidate}
+										disabled={
+											!remoteIceCandidateSdp ||
+											connectionStatus === "connected" ||
+											connectionStatus === "closed"
+										}
+										size="sm"
+										className="mt-1 text-xs w-full"
+									>
+										Add Remote Candidate(s)
+									</Button>
+								</div>
+							</AccordionContent>
+						</AccordionItem>
+					</Accordion>
+				</aside>
+			</main>
 		</div>
 	);
 }

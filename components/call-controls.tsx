@@ -12,12 +12,13 @@ import {
 	ScreenShareOff,
 	PhoneOff,
 } from "lucide-react";
+import { cn } from "@/lib/utils";
 
 interface CallControlsProps {
 	isCallActive: boolean;
 	isCalling: boolean;
-	isMuted: boolean; // You'll need state for this in the parent
-	isVideoEnabled: boolean; // You'll need state for this in the parent
+	isMuted: boolean;
+	isVideoEnabled: boolean;
 	isScreenSharing: boolean;
 	onStartCall: () => void;
 	onHangUp: () => void;
@@ -38,70 +39,95 @@ const CallControls: FC<CallControlsProps> = ({
 	onToggleVideo,
 	onToggleScreenShare,
 }) => {
+	const baseButtonClasses =
+		"rounded-full w-12 h-12 p-0 flex items-center justify-center shadow-md"; // Circular and sized
+	const iconClasses = "h-5 w-5"; // Consistent icon size
+
+	// Determine if any media is potentially active (for enabling/disabling controls)
+	const mediaPossiblyActive = isCallActive || isCalling;
+
 	return (
-		<div className="flex justify-center items-center gap-3 p-4 bg-card rounded-lg shadow-md">
+		<div className="flex justify-center items-center gap-4 p-3 bg-card/80 backdrop-blur-sm rounded-full shadow-lg">
 			{/* Mute/Unmute Button */}
 			<Button
-				variant="outline"
-				size="icon"
+				variant={isMuted ? "destructive" : "secondary"} // Red when muted
+				className={cn(
+					baseButtonClasses,
+					!mediaPossiblyActive && "opacity-50 cursor-not-allowed"
+				)}
 				onClick={onToggleMute}
-				disabled={!isCallActive && !isCalling && !isVideoEnabled} // Disable if no call/media active
+				disabled={!mediaPossiblyActive}
 				aria-label={isMuted ? "Unmute Microphone" : "Mute Microphone"}
 			>
-				{isMuted ? <MicOff className="h-5 w-5" /> : <Mic className="h-5 w-5" />}
+				{isMuted ? (
+					<MicOff className={iconClasses} />
+				) : (
+					<Mic className={iconClasses} />
+				)}
 			</Button>
 
 			{/* Video On/Off Button */}
 			<Button
-				variant="outline"
-				size="icon"
+				variant={!isVideoEnabled ? "destructive" : "secondary"} // Red when video off
+				className={cn(
+					baseButtonClasses,
+					(!mediaPossiblyActive || isScreenSharing) &&
+						"opacity-50 cursor-not-allowed" // Disable if no call OR if screen sharing
+				)}
 				onClick={onToggleVideo}
-				disabled={!isCallActive && !isCalling && !isScreenSharing} // Disable if no call/media active unless screen sharing
+				disabled={!mediaPossiblyActive || isScreenSharing}
 				aria-label={isVideoEnabled ? "Turn Camera Off" : "Turn Camera On"}
 			>
 				{isVideoEnabled ? (
-					<Video className="h-5 w-5" />
+					<Video className={iconClasses} />
 				) : (
-					<VideoOff className="h-5 w-5" />
+					<VideoOff className={iconClasses} />
 				)}
 			</Button>
 
 			{/* Screen Share Button */}
 			<Button
-				variant="outline"
-				size="icon"
+				variant={isScreenSharing ? "default" : "secondary"} // Primary color when active
+				className={cn(
+					baseButtonClasses,
+					!isCallActive && "opacity-50 cursor-not-allowed" // Disable if call not active
+				)}
 				onClick={onToggleScreenShare}
-				disabled={!isCallActive} // Can only screen share during an active call
+				disabled={!isCallActive}
 				aria-label={isScreenSharing ? "Stop Sharing Screen" : "Share Screen"}
 			>
 				{isScreenSharing ? (
-					<ScreenShareOff className="h-5 w-5" />
+					<ScreenShareOff className={iconClasses} />
 				) : (
-					<ScreenShare className="h-5 w-5" />
+					<ScreenShare className={iconClasses} />
 				)}
 			</Button>
 
 			{/* Start/End Call Button */}
 			{!isCallActive && !isCalling ? (
 				<Button
-					variant="default" // Use default (primary/black) for starting
-					size="lg"
-					className="bg-primary hover:bg-primary/90 text-primary-foreground"
+					variant="default" // Use default (usually primary) for starting
+					className={cn(
+						baseButtonClasses,
+						"bg-green-600 hover:bg-green-700 text-white"
+					)} // Green start button
 					onClick={onStartCall}
 					aria-label="Start Call"
 				>
-					<Phone className="mr-2 h-5 w-5" /> Start Call
+					<Phone className={iconClasses} />
 				</Button>
 			) : (
 				<Button
-					variant="destructive" // Use destructive (red) for ending
-					size="lg"
+					variant="destructive" // Always red for ending/canceling
+					className={cn(
+						baseButtonClasses,
+						isCalling && !isCallActive && "opacity-50 cursor-not-allowed" // Dim if only 'calling' but not connected yet
+					)}
 					onClick={onHangUp}
-					disabled={isCalling && !isCallActive} // Disable hangup if only 'calling' but not connected yet
-					aria-label="Hang Up Call"
+					disabled={isCalling && !isCallActive}
+					aria-label={isCalling ? "Cancel Call" : "Hang Up Call"}
 				>
-					<PhoneOff className="mr-2 h-5 w-5" />{" "}
-					{isCalling ? "Cancel Call" : "Hang Up"}
+					<PhoneOff className={iconClasses} />
 				</Button>
 			)}
 		</div>

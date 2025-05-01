@@ -563,11 +563,13 @@ export function useWebRTC() {
 				toast({ title: "Screen Sharing Started" });
 			} catch (error) {
 				console.error("Error starting screen sharing:", error);
-				toast({
-					title: "Screen Share Error",
-					description: `Could not start screen sharing: ${error.message}`,
-					variant: "destructive",
-				});
+				if (error instanceof Error) {
+					toast({
+						title: "Screen Share Error",
+						description: `Could not start screen sharing: ${error.message}`,
+						variant: "destructive",
+					});
+				}
 			}
 		}
 		// IMPORTANT: Do not include toggleScreenSharing in the dependency array below to avoid the initialization error.

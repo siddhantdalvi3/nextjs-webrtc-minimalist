@@ -2,7 +2,6 @@
 
 import type { FC } from "react";
 import React, { useEffect, useRef } from "react";
-import { Card, CardContent } from "@/components/ui/card";
 import { cn } from "@/lib/utils";
 import { User, Monitor } from "lucide-react"; // Icons for local/remote/screen
 
@@ -37,42 +36,41 @@ const VideoPlayer: FC<VideoPlayerProps> = ({
 	}, [stream]);
 
 	return (
-		<Card
+		// Remove Card structure, add relative positioning and background
+		<div
 			className={cn(
-				"overflow-hidden relative aspect-video bg-muted",
+				"relative w-full h-full overflow-hidden bg-black",
 				className
 			)}
 		>
-			<CardContent className="p-0 h-full w-full">
-				<video
-					ref={videoRef}
-					autoPlay
-					playsInline // Important for mobile browsers
-					muted={muted} // Mute based on prop (usually true for local stream)
-					className="h-full w-full object-cover" // Ensure video fills the container
-					aria-label={`${isLocal ? "Local" : "Remote"} ${
-						isScreen ? "screen share" : "video"
-					} feed`}
-				/>
-				{/* Placeholder/Indicator */}
-				{!stream && (
-					<div className="absolute inset-0 flex items-center justify-center bg-black/50 text-background">
-						{isScreen ? (
-							<Monitor className="h-12 w-12 opacity-50" />
-						) : (
-							<User className="h-12 w-12 opacity-50" />
-						)}
-						<span className="ml-2 text-sm">
-							{isLocal ? "Your " : "Remote "} {isScreen ? "Screen" : "Video"}
-						</span>
-					</div>
-				)}
-				{/* Label */}
-				<div className="absolute bottom-2 left-2 bg-black/50 text-white text-xs px-2 py-1 rounded">
-					{isLocal ? "You" : "Remote"} {isScreen ? "(Screen)" : ""}
+			<video
+				ref={videoRef}
+				autoPlay
+				playsInline // Important for mobile browsers
+				muted={muted} // Mute based on prop (usually true for local stream)
+				className="h-full w-full object-contain" // Use object-contain for main video, override with object-cover for self-view if needed
+				aria-label={`${isLocal ? "Local" : "Remote"} ${
+					isScreen ? "screen share" : "video"
+				} feed`}
+			/>
+			{/* Placeholder/Indicator */}
+			{!stream && (
+				<div className="absolute inset-0 flex flex-col items-center justify-center text-muted-foreground">
+					{isScreen ? (
+						<Monitor className="h-16 w-16 opacity-40" />
+					) : (
+						<User className="h-16 w-16 opacity-40" />
+					)}
+					<span className="mt-2 text-sm">
+						{isLocal ? "Your " : "Remote "} {isScreen ? "Screen" : "Video"} Feed
+					</span>
 				</div>
-			</CardContent>
-		</Card>
+			)}
+			{/* Label (Simplified) */}
+			<div className="absolute bottom-1 left-2 bg-black/60 text-white text-xs px-1.5 py-0.5 rounded">
+				{isLocal ? "You" : "Remote"} {isScreen ? "(Screen)" : ""}
+			</div>
+		</div>
 	);
 };
 

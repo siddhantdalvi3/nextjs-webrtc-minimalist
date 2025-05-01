@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Send } from "lucide-react";
 import { format } from "date-fns";
+import { cn } from "@/lib/utils"; // Import cn
 
 interface ChatMessage {
 	id: string;
@@ -19,12 +20,14 @@ interface ChatInterfaceProps {
 	messages: ChatMessage[];
 	onSendMessage: (message: string) => void;
 	disabled?: boolean; // Add disabled prop
+	className?: string; // Allow passing className
 }
 
 const ChatInterface: FC<ChatInterfaceProps> = ({
 	messages,
 	onSendMessage,
 	disabled = false,
+	className,
 }) => {
 	const [newMessage, setNewMessage] = useState("");
 	const scrollAreaRef = useRef<HTMLDivElement>(null);
@@ -46,14 +49,11 @@ const ChatInterface: FC<ChatInterfaceProps> = ({
 	// Scroll to bottom when messages change
 	useEffect(() => {
 		if (scrollAreaRef.current) {
-			// Access the viewport element within ScrollArea if possible (implementation dependent)
-			// This might require inspecting the rendered output of ScrollArea or its documentation
-			// For a basic approach, we target the ref itself, assuming it's the scrollable container
-			const scrollableElement = scrollAreaRef.current.querySelector(
+			const viewport = scrollAreaRef.current.querySelector(
 				"[data-radix-scroll-area-viewport]"
-			); // Example selector based on potential implementation
-			if (scrollableElement) {
-				scrollableElement.scrollTop = scrollableElement.scrollHeight;
+			) as HTMLElement | null;
+			if (viewport) {
+				viewport.scrollTop = viewport.scrollHeight;
 			} else {
 				// Fallback if specific viewport selector doesn't work
 				scrollAreaRef.current.scrollTop = scrollAreaRef.current.scrollHeight;
@@ -62,18 +62,19 @@ const ChatInterface: FC<ChatInterfaceProps> = ({
 	}, [messages]);
 
 	return (
-		<div className="flex flex-col h-full border rounded-lg shadow-sm bg-card text-card-foreground">
-			<h3 className="text-lg font-semibold p-4 border-b">Chat</h3>
-			<ScrollArea className="flex-grow p-4" ref={scrollAreaRef}>
-				<div className="space-y-4">
+		// Remove Card structure, use passed className, set flex-col and h-full
+		<div className={cn("flex flex-col h-full", className)}>
+			<h3 className="text-lg font-semibold p-3 border-b text-center">Chat</h3>
+			<ScrollArea className="flex-grow p-3" ref={scrollAreaRef}>
+				<div className="space-y-3">
 					{messages.length === 0 && !disabled && (
-						<p className="text-muted-foreground text-center">
-							No messages yet. Start chatting!
+						<p className="text-muted-foreground text-center text-sm py-4">
+							No messages yet.
 						</p>
 					)}
 					{messages.length === 0 && disabled && (
-						<p className="text-muted-foreground text-center">
-							Chat unavailable. Start a call to enable chat.
+						<p className="text-muted-foreground text-center text-sm py-4">
+							Chat unavailable.
 						</p>
 					)}
 					{messages.map((msg) => (
@@ -84,14 +85,14 @@ const ChatInterface: FC<ChatInterfaceProps> = ({
 							}`}
 						>
 							<div
-								className={`max-w-[75%] rounded-lg px-3 py-2 text-sm ${
+								className={`max-w-[80%] rounded-lg px-3 py-1.5 text-sm shadow-sm ${
 									msg.sender === "local"
 										? "bg-primary text-primary-foreground"
 										: "bg-secondary text-secondary-foreground"
 								}`}
 							>
 								<p>{msg.text}</p>
-								<span className="text-xs opacity-70 block text-right mt-1">
+								<span className="text-xs opacity-70 block text-right mt-0.5">
 									{format(new Date(msg.timestamp), "HH:mm")}
 								</span>
 							</div>
@@ -99,22 +100,22 @@ const ChatInterface: FC<ChatInterfaceProps> = ({
 					))}
 				</div>
 			</ScrollArea>
-			<div className="p-4 border-t flex items-center gap-2">
+			<div className="p-3 border-t flex items-center gap-2 bg-background">
 				<Input
-					placeholder={
-						disabled ? "Start a call to chat..." : "Type a message..."
-					}
+					placeholder={disabled ? "Chat disabled" : "Send a message..."}
 					value={newMessage}
 					onChange={(e) => setNewMessage(e.target.value)}
 					onKeyDown={handleKeyDown}
 					disabled={disabled}
 					aria-label="Chat message input"
+					className="h-9 text-sm" // Slightly smaller input
 				/>
 				<Button
 					onClick={handleSend}
 					disabled={disabled || !newMessage.trim()}
 					size="icon"
 					aria-label="Send chat message"
+					className="h-9 w-9"
 				>
 					<Send className="h-4 w-4" />
 				</Button>
