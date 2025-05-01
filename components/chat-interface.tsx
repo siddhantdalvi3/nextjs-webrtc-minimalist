@@ -31,6 +31,7 @@ const ChatInterface: FC<ChatInterfaceProps> = ({
 }) => {
 	const [newMessage, setNewMessage] = useState("");
 	const scrollAreaRef = useRef<HTMLDivElement>(null);
+	const viewportRef = useRef<HTMLDivElement>(null); // Ref for the viewport div
 
 	const handleSend = () => {
 		if (newMessage.trim() && !disabled) {
@@ -48,32 +49,28 @@ const ChatInterface: FC<ChatInterfaceProps> = ({
 
 	// Scroll to bottom when messages change
 	useEffect(() => {
-		if (scrollAreaRef.current) {
-			const viewport = scrollAreaRef.current.querySelector(
-				"[data-radix-scroll-area-viewport]"
-			) as HTMLElement | null;
-			if (viewport) {
-				viewport.scrollTop = viewport.scrollHeight;
-			} else {
-				// Fallback if specific viewport selector doesn't work
-				scrollAreaRef.current.scrollTop = scrollAreaRef.current.scrollHeight;
-			}
+		if (viewportRef.current) {
+			viewportRef.current.scrollTop = viewportRef.current.scrollHeight;
 		}
 	}, [messages]);
 
 	return (
-		// Remove Card structure, use passed className, set flex-col and h-full
+		// Ensure flex column and height fill
 		<div className={cn("flex flex-col h-full", className)}>
-			<h3 className="text-lg font-semibold p-3 border-b text-center">Chat</h3>
-			<ScrollArea className="flex-grow p-3" ref={scrollAreaRef}>
-				<div className="space-y-3">
+			<h3 className="text-base sm:text-lg font-semibold p-2 sm:p-3 border-b text-center shrink-0">
+				Chat
+			</h3>
+			{/* ScrollArea wraps the message list */}
+			<ScrollArea className="flex-grow p-2 sm:p-3" ref={scrollAreaRef}>
+				{/* Viewport ref is applied here */}
+				<div className="space-y-2 sm:space-y-3" ref={viewportRef}>
 					{messages.length === 0 && !disabled && (
-						<p className="text-muted-foreground text-center text-sm py-4">
+						<p className="text-muted-foreground text-center text-xs sm:text-sm py-4">
 							No messages yet.
 						</p>
 					)}
 					{messages.length === 0 && disabled && (
-						<p className="text-muted-foreground text-center text-sm py-4">
+						<p className="text-muted-foreground text-center text-xs sm:text-sm py-4">
 							Chat unavailable.
 						</p>
 					)}
@@ -85,14 +82,14 @@ const ChatInterface: FC<ChatInterfaceProps> = ({
 							}`}
 						>
 							<div
-								className={`max-w-[80%] rounded-lg px-3 py-1.5 text-sm shadow-sm ${
+								className={`max-w-[80%] rounded-lg px-2 py-1 sm:px-3 sm:py-1.5 text-xs sm:text-sm shadow-sm ${
 									msg.sender === "local"
 										? "bg-primary text-primary-foreground"
 										: "bg-secondary text-secondary-foreground"
 								}`}
 							>
 								<p>{msg.text}</p>
-								<span className="text-xs opacity-70 block text-right mt-0.5">
+								<span className="text-[10px] sm:text-xs opacity-70 block text-right mt-0.5">
 									{format(new Date(msg.timestamp), "HH:mm")}
 								</span>
 							</div>
@@ -100,7 +97,8 @@ const ChatInterface: FC<ChatInterfaceProps> = ({
 					))}
 				</div>
 			</ScrollArea>
-			<div className="p-3 border-t flex items-center gap-2 bg-background">
+			{/* Input area sticks to bottom */}
+			<div className="p-2 sm:p-3 border-t flex items-center gap-2 bg-background shrink-0">
 				<Input
 					placeholder={disabled ? "Chat disabled" : "Send a message..."}
 					value={newMessage}
@@ -108,14 +106,14 @@ const ChatInterface: FC<ChatInterfaceProps> = ({
 					onKeyDown={handleKeyDown}
 					disabled={disabled}
 					aria-label="Chat message input"
-					className="h-9 text-sm" // Slightly smaller input
+					className="h-9 text-sm" // Consistent input size
 				/>
 				<Button
 					onClick={handleSend}
 					disabled={disabled || !newMessage.trim()}
 					size="icon"
 					aria-label="Send chat message"
-					className="h-9 w-9"
+					className="h-9 w-9 shrink-0"
 				>
 					<Send className="h-4 w-4" />
 				</Button>

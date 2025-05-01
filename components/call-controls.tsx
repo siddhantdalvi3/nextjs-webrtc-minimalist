@@ -39,15 +39,16 @@ const CallControls: FC<CallControlsProps> = ({
 	onToggleVideo,
 	onToggleScreenShare,
 }) => {
+	// Adjust size for smaller screens
 	const baseButtonClasses =
-		"rounded-full w-12 h-12 p-0 flex items-center justify-center shadow-md"; // Circular and sized
-	const iconClasses = "h-5 w-5"; // Consistent icon size
+		"rounded-full w-10 h-10 sm:w-12 sm:h-12 p-0 flex items-center justify-center shadow-md";
+	const iconClasses = "h-4 w-4 sm:h-5 sm:w-5"; // Smaller icons on mobile
 
 	// Determine if any media is potentially active (for enabling/disabling controls)
-	const mediaPossiblyActive = isCallActive || isCalling;
+	const mediaPossiblyActive = isCallActive || isCalling || !!onStartCall; // Enable controls if start call function exists
 
 	return (
-		<div className="flex justify-center items-center gap-4 p-3 bg-card/80 backdrop-blur-sm rounded-full shadow-lg">
+		<div className="flex justify-center items-center gap-2 sm:gap-4 p-2 sm:p-3 bg-card/80 backdrop-blur-sm rounded-full shadow-lg">
 			{/* Mute/Unmute Button */}
 			<Button
 				variant={isMuted ? "destructive" : "secondary"} // Red when muted
@@ -119,13 +120,12 @@ const CallControls: FC<CallControlsProps> = ({
 			) : (
 				<Button
 					variant="destructive" // Always red for ending/canceling
-					className={cn(
-						baseButtonClasses,
-						isCalling && !isCallActive && "opacity-50 cursor-not-allowed" // Dim if only 'calling' but not connected yet
-					)}
+					className={cn(baseButtonClasses)}
 					onClick={onHangUp}
-					disabled={isCalling && !isCallActive}
-					aria-label={isCalling ? "Cancel Call" : "Hang Up Call"}
+					// disabled={isCalling && !isCallActive} // Allow canceling even if only 'calling'
+					aria-label={
+						isCalling && !isCallActive ? "Cancel Call" : "Hang Up Call"
+					}
 				>
 					<PhoneOff className={iconClasses} />
 				</Button>

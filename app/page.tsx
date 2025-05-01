@@ -184,9 +184,11 @@ export default function Home() {
 
 	return (
 		<div className="h-screen w-screen flex flex-col bg-background text-foreground">
-			{/* Header - Simplified */}
-			<header className="flex items-center justify-between p-3 border-b">
-				<h1 className="text-xl font-semibold text-primary">PeerLink</h1>
+			{/* Header */}
+			<header className="flex items-center justify-between p-2 sm:p-3 border-b shrink-0">
+				<h1 className="text-lg sm:text-xl font-semibold text-primary">
+					PeerLink
+				</h1>
 				{/* Connection Status Alert */}
 				<Alert
 					variant={
@@ -196,19 +198,21 @@ export default function Home() {
 							? "destructive"
 							: "default"
 					}
-					className="max-w-xs text-xs py-1 px-2"
+					className="max-w-[150px] sm:max-w-xs text-xs py-1 px-2"
 				>
 					<Terminal className="h-3 w-3" />
-					<AlertTitle className="text-xs">
-						Status: {connectionStatus}
-					</AlertTitle>
+					<AlertTitle className="text-xs hidden sm:block">Status:</AlertTitle>
+					<AlertDescription className="text-xs truncate">
+						{connectionStatus}
+					</AlertDescription>
 				</Alert>
 			</header>
 
 			{/* Main Content Area */}
-			<main className="flex-grow flex overflow-hidden">
-				{/* Video Area (Center) */}
-				<div className="flex-grow flex flex-col items-center justify-center relative p-4 bg-muted/40">
+			{/* Stacks vertically on small screens, row on medium and up */}
+			<main className="flex-grow flex flex-col md:flex-row overflow-hidden">
+				{/* Video Area (Takes up most space) */}
+				<div className="flex-grow flex flex-col items-center justify-center relative p-2 sm:p-4 bg-muted/40 min-h-0 md:min-h-full">
 					{/* Remote Video (Main View) */}
 					<VideoPlayer
 						stream={remoteStream}
@@ -216,8 +220,8 @@ export default function Home() {
 						className="w-full h-full max-w-full max-h-full object-contain" // Fill area, maintain aspect ratio
 					/>
 
-					{/* Local Video (Self View Overlay) */}
-					<div className="absolute top-4 right-4 w-40 h-auto md:w-48 z-10 rounded-md overflow-hidden shadow-lg border border-border">
+					{/* Local Video (Self View Overlay - smaller on mobile) */}
+					<div className="absolute top-2 right-2 sm:top-4 sm:right-4 w-24 h-auto sm:w-32 md:w-40 lg:w-48 z-10 rounded-md overflow-hidden shadow-lg border border-border">
 						<VideoPlayer
 							stream={localStream}
 							isLocal={true}
@@ -228,7 +232,7 @@ export default function Home() {
 					</div>
 
 					{/* Call Controls (Bottom Center) */}
-					<footer className="absolute bottom-4 left-1/2 transform -translate-x-1/2 z-20">
+					<footer className="absolute bottom-2 sm:bottom-4 left-1/2 transform -translate-x-1/2 z-20">
 						<CallControls
 							isCallActive={isCallActive}
 							isCalling={isCalling}
@@ -244,28 +248,30 @@ export default function Home() {
 					</footer>
 				</div>
 
-				{/* Chat & Signaling Area (Right Sidebar) */}
-				<aside className="w-80 border-l flex flex-col bg-card">
-					{/* Chat Interface */}
+				{/* Chat & Signaling Area (Right Sidebar on md+, Bottom section on sm) */}
+				{/* Takes fixed width on md+, full width and limited height on sm */}
+				<aside className="w-full md:w-80 border-t md:border-t-0 md:border-l flex flex-col bg-card shrink-0 h-1/3 md:h-full overflow-y-auto">
+					{/* Chat Interface (Takes available space) */}
 					<ChatInterface
 						messages={chatMessages}
 						onSendMessage={sendMessage}
 						disabled={!isCallActive}
-						className="flex-grow"
-					/>
-
+						className="flex-grow min-h-0"
+					/>{" "}
+					{/* Ensure chat grows and scrolls */}
 					{/* Signaling UI (Accordion) */}
 					<Accordion type="single" collapsible className="w-full border-t p-2">
 						<AccordionItem value="signaling">
 							<AccordionTrigger className="text-sm px-2 py-1 hover:no-underline">
-								<Settings className="h-4 w-4 mr-2" /> Manual Signaling
-								(Advanced)
+								<Settings className="h-4 w-4 mr-2" /> Manual Signaling (Dev)
 							</AccordionTrigger>
-							<AccordionContent className="px-2 space-y-3 pt-2">
+							<AccordionContent className="px-2 space-y-3 pt-2 text-xs">
+								{" "}
+								{/* Ensure text is small */}
 								{/* Offer Area */}
 								<div>
 									<Label htmlFor="offerSdp" className="text-xs">
-										Offer SDP (Caller A)
+										Offer SDP (Copy & Send)
 									</Label>
 									<Textarea
 										id="offerSdp"
@@ -275,20 +281,18 @@ export default function Home() {
 										placeholder="Generated Offer SDP..."
 										className="text-xs"
 									/>
-									<p className="text-xs text-muted-foreground mt-1">
-										Copy this and send to Peer B.
-									</p>
+									{/* <p className="text-xs text-muted-foreground mt-1">Copy this and send to Peer B.</p> */}
 								</div>
 								<div>
 									<Label htmlFor="remoteOfferSdp" className="text-xs">
-										Remote Offer SDP (Receiver B)
+										Remote Offer SDP (Paste)
 									</Label>
 									<Textarea
 										id="remoteOfferSdp"
 										value={remoteOfferSdp}
 										onChange={(e) => setRemoteOfferSdp(e.target.value)}
 										rows={3}
-										placeholder="Paste Offer SDP from Peer A here..."
+										placeholder="Paste Offer SDP from other peer..."
 										className="text-xs"
 									/>
 									<Button
@@ -302,14 +306,13 @@ export default function Home() {
 										size="sm"
 										className="mt-1 text-xs w-full"
 									>
-										Receive Offer & Create Answer
+										Receive Offer & Answer
 									</Button>
 								</div>
-
 								{/* Answer Area */}
 								<div>
 									<Label htmlFor="answerSdp" className="text-xs">
-										Answer SDP (Receiver B)
+										Answer SDP (Copy & Send)
 									</Label>
 									<Textarea
 										id="answerSdp"
@@ -319,20 +322,18 @@ export default function Home() {
 										placeholder="Generated Answer SDP..."
 										className="text-xs"
 									/>
-									<p className="text-xs text-muted-foreground mt-1">
-										Copy this and send back to Peer A.
-									</p>
+									{/* <p className="text-xs text-muted-foreground mt-1">Copy this and send back to Peer A.</p> */}
 								</div>
 								<div>
 									<Label htmlFor="remoteAnswerSdp" className="text-xs">
-										Remote Answer SDP (Caller A)
+										Remote Answer SDP (Paste)
 									</Label>
 									<Textarea
 										id="remoteAnswerSdp"
 										value={remoteAnswerSdp}
 										onChange={(e) => setRemoteAnswerSdp(e.target.value)}
 										rows={3}
-										placeholder="Paste Answer SDP from Peer B here..."
+										placeholder="Paste Answer SDP from other peer..."
 										className="text-xs"
 									/>
 									<Button
@@ -349,7 +350,6 @@ export default function Home() {
 										Receive Answer
 									</Button>
 								</div>
-
 								{/* ICE Candidate Area */}
 								<div>
 									<Label htmlFor="iceCandidateSdp" className="text-xs">
@@ -360,7 +360,7 @@ export default function Home() {
 										value={remoteIceCandidateSdp}
 										onChange={(e) => setRemoteIceCandidateSdp(e.target.value)}
 										rows={3}
-										placeholder="Paste candidate(s) from other peer..."
+										placeholder="Paste candidate(s) JSON..."
 										className="text-xs"
 									/>
 									<Button
@@ -373,7 +373,7 @@ export default function Home() {
 										size="sm"
 										className="mt-1 text-xs w-full"
 									>
-										Add Remote Candidate(s)
+										Add Candidate(s)
 									</Button>
 								</div>
 							</AccordionContent>
