@@ -1,3 +1,4 @@
 onlyBuiltDependencies:
+  - mediasoup
   - sharp
   - unrs-resolver

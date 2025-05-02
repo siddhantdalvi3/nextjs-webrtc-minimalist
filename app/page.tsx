@@ -1,81 +1,66 @@
-"use client"; // This page needs client-side interaction for WebRTC
+"use client"; // This page needs client-side interaction
 
-import React, { useState, useEffect, useRef, useCallback } from "react";
-import { useWebRTC } from "@/hooks/use-webrtc";
+import React, { useState, useEffect, useCallback } from "react";
+import { useWebRTC } from "@/hooks/use-webrtc"; // Updated hook
 import VideoPlayer from "@/components/video-player";
 import ChatInterface from "@/components/chat-interface";
 import CallControls from "@/components/call-controls";
 import { Card, CardHeader, CardTitle, CardContent } from "@/components/ui/card";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
-import { Input } from "@/components/ui/input"; // For room ID input
+import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { useToast } from "@/hooks/use-toast";
-import { LogIn, LogOut } from "lucide-react"; // Icons for join/leave room
+import { LogIn, LogOut, User } from "lucide-react"; // Icons
 
 // --- Component ---
-
 export default function Home() {
 	const { toast } = useToast();
 	const {
 		socket,
 		socketId,
-		roomId, // Current room ID from the hook
+		roomId,
 		localStream,
-		remoteStreams, // Now an array of remote streams
-		isCallActive, // Indicates socket connection status primarily
+		remoteStreams, // Now an object { peerId: MediaStream }
+		isCallActive, // Based on socket connection mostly
 		isScreenSharing,
 		chatMessages,
-		connectionStatus, // Represents peer connection state (simplified)
-		getMedia,
-		stopMedia,
-		// createOffer, handleOffer, handleAnswer, handleIceCandidate, // No longer needed externally
-		joinRoom, // Function to join a room
-		handleHangUp,
+		connectionStatus, // 'disconnected' | 'connecting' | 'connected' | 'failed'
+		getMedia, // Renamed from initializeMedia in hook return
+		stopMedia, // Renamed from handleHangUp in hook return
+		joinRoom,
+		handleHangUp, // Still exposed for direct call
 		toggleScreenSharing,
 		sendMessage,
+		// Assuming hook exposes these if needed, otherwise manage locally
+		toggleMute,
+		toggleVideo,
+		resumeConsumer, // If manual resume is needed
 	} = useWebRTC();
 
-	// State for basic media controls (mute/video enable)
-	const [isMuted, setIsMuted] = useState(false);
+	// Local UI state for controls
+	const [isMuted, setIsMuted] = useState(false); // Manage UI state based on producer actions
 	const [isVideoEnabled, setIsVideoEnabled] = useState(true);
-	const [roomInput, setRoomInput] = useState("general-room"); // Default room input
+	const [roomInput, setRoomInput] = useState("mediasoup-room"); // Default room input
 
-	// -- Media Control Handlers --
-	const toggleMute = useCallback(() => {
-		if (!localStream) return;
-		localStream.getAudioTracks().forEach((track) => {
-			track.enabled = !track.enabled;
-		});
-		setIsMuted((prev) => !prev);
-		toast({ title: `Microphone ${!isMuted ? "Muted" : "Unmuted"}` });
-	}, [localStream, isMuted, toast]);
+	// --- Control Handlers ---
+	const handleToggleMute = useCallback(() => {
+		toggleMute(); // Call hook function
+		setIsMuted((prev) => !prev); // Update local UI state
+	}, [toggleMute]);
 
-	const toggleVideo = useCallback(() => {
-		if (!localStream || isScreenSharing) return; // Don't toggle camera if screen sharing
-		localStream.getVideoTracks().forEach((track) => {
-			track.enabled = !track.enabled;
-		});
-		setIsVideoEnabled((prev) => !prev);
-		toast({ title: `Camera ${!isVideoEnabled ? "Enabled" : "Disabled"}` });
-	}, [localStream, isScreenSharing, isVideoEnabled, toast]);
-
-	// Function to initialize media (called when joining/starting)
-	const initializeMedia = async () => {
-		const stream = await getMedia();
-		if (stream) {
-			setIsVideoEnabled(true); // Assume video starts enabled
-			setIsMuted(false); // Assume audio starts unmuted
-		} else {
+	const handleToggleVideo = useCallback(() => {
+		if (isScreenSharing) {
 			toast({
-				title: "Media Failed",
-				description: "Could not start without media access.",
-				variant: "destructive",
+				title: "Action Disabled",
+				description: "Cannot toggle camera while screen sharing.",
 			});
+			return; // Prevent toggling video if screen sharing
 		}
-		return !!stream; // Return success status
-	};
+		toggleVideo(); // Call hook function
+		setIsVideoEnabled((prev) => !prev); // Update local UI state
+	}, [toggleVideo, isScreenSharing, toast]);
 
-	// Handler for joining a room
+	// --- Room Join/Leave ---
 	const handleJoinRoom = async () => {
 		if (!roomInput.trim()) {
 			toast({
@@ -85,47 +70,63 @@ export default function Home() {
 			});
 			return;
 		}
-		const mediaReady = await initializeMedia();
-		if (mediaReady && joinRoom) {
-			joinRoom(roomInput.trim());
-			// Note: Connection to peers is handled within the hook via signaling
-		} else if (!mediaReady) {
+		if (!socket || !socket.connected) {
 			toast({
-				title: "Join Failed",
-				description: "Cannot join room without media access.",
+				title: "Not Connected",
+				description: "Connect to the server first.",
 				variant: "destructive",
 			});
+			return;
+		}
+		// Mediasoup hook `joinRoom` handles transport creation.
+		// `getMedia` can be called after joining or before, hook handles producing.
+		await joinRoom(roomInput.trim());
+		// Get media if not already present after joining
+		if (!localStream) {
+			await getMedia();
 		}
 	};
 
-	// Handler for leaving the room (which triggers handleHangUp)
 	const handleLeaveRoom = () => {
-		if (handleHangUp) {
-			handleHangUp(); // This closes connections and stops media
-			// Room state is cleared within the hook on socket disconnect/hangup
-		}
+		// Use the specific hangup/cleanup function from the hook
+		handleHangUp();
+		setIsMuted(false); // Reset local UI state on leave
+		setIsVideoEnabled(true);
 	};
 
-	// Effect to initialize media when the component mounts and socket connects
+	// Effect to attempt joining the default room automatically once socket is ready
+	// Or initialize media first, then join. Let's join first.
 	useEffect(() => {
-		if (socket?.connected && !localStream) {
-			console.log("Socket connected, initializing media...");
-			initializeMedia();
+		if (
+			socket?.connected &&
+			!roomId &&
+			connectionStatus === "connected" &&
+			roomInput
+		) {
+			console.log(
+				"Socket connected, attempting to join default room:",
+				roomInput
+			);
+			handleJoinRoom();
 		}
-		// Clean up media on component unmount if socket wasn't handled by hook cleanup
+		// Cleanup function using the hook's handleHangUp ref
+		// This runs when the component unmounts
 		// return () => {
-		//    if (!socket?.connected && localStream) { // Only if hook didn't clean up
-		//       stopMedia();
-		//    }
+		//    handleHangUp();
 		// };
-	}, [socket?.connected, localStream, initializeMedia, stopMedia]);
+		// eslint-disable-next-line react-hooks/exhaustive-deps
+	}, [socket?.connected, connectionStatus, roomId]); // Re-run if connection status changes or socket connects
+
+	// --- Rendering Logic ---
+	// Convert remoteStreams object to an array for mapping
+	const remoteStreamEntries = Object.entries(remoteStreams);
 
 	return (
 		<div className="h-screen w-screen flex flex-col bg-background text-foreground">
 			{/* Header */}
 			<header className="flex items-center justify-between p-2 sm:p-3 border-b shrink-0">
 				<h1 className="text-lg sm:text-xl font-semibold text-primary">
-					PeerLink
+					PeerLink (Mediasoup)
 				</h1>
 				{/* Room Input and Join/Leave Button */}
 				<div className="flex items-center gap-2">
@@ -147,12 +148,18 @@ export default function Home() {
 								value={roomInput}
 								onChange={(e) => setRoomInput(e.target.value)}
 								className="h-9 text-sm w-32 sm:w-40"
-								disabled={!!roomId || !isCallActive} // Disable if in room or socket not connected
+								disabled={
+									!!roomId || !isCallActive || connectionStatus === "connecting"
+								}
 							/>
 							<Button
 								onClick={handleJoinRoom}
 								size="sm"
-								disabled={!isCallActive || !roomInput.trim()}
+								disabled={
+									!isCallActive ||
+									!roomInput.trim() ||
+									connectionStatus === "connecting"
+								}
 							>
 								<LogIn className="h-4 w-4 mr-1 sm:mr-2" /> Join Room
 							</Button>
@@ -168,12 +175,21 @@ export default function Home() {
 							? "destructive"
 							: "default"
 					}
-					className="max-w-[120px] sm:max-w-[150px] text-xs py-1 px-2"
+					className={`max-w-[120px] sm:max-w-[150px] text-xs py-1 px-2 ${
+						connectionStatus === "connecting" ? "animate-pulse" : ""
+					}`}
 				>
-					{/* <Terminal className="h-3 w-3" /> */}
 					<AlertTitle className="text-xs sr-only">Status:</AlertTitle>
 					<AlertDescription className="text-xs truncate">
-						Peers: {connectionStatus}
+						{connectionStatus === "connected" && roomId
+							? `Room: Connected (${remoteStreamEntries.length + 1})`
+							: connectionStatus === "connected"
+							? "Server: Connected"
+							: connectionStatus === "connecting"
+							? "Connecting..."
+							: connectionStatus === "failed"
+							? "Failed"
+							: "Disconnected"}
 					</AlertDescription>
 				</Alert>
 			</header>
@@ -185,73 +201,83 @@ export default function Home() {
 					{/* Dynamic Video Grid */}
 					<div
 						className={`grid gap-2 sm:gap-4 w-full h-full ${
-							remoteStreams.length === 0
-								? "grid-cols-1 grid-rows-1" // Only local video
-								: remoteStreams.length === 1
-								? "grid-cols-1 grid-rows-1" // Local PIP over single remote
-								: remoteStreams.length === 2
-								? "grid-cols-2 grid-rows-1" // Local + 2 remotes
-								: remoteStreams.length === 3
-								? "grid-cols-2 grid-rows-2" // Local + 3 remotes (common layout)
-								: remoteStreams.length <= 5
-								? "grid-cols-3 grid-rows-2" // Up to 6 total
-								: "grid-cols-3 grid-rows-3" // Up to 9 total
+							remoteStreamEntries.length === 0
+								? "grid-cols-1 grid-rows-1" // Only local
+								: remoteStreamEntries.length === 1
+								? "grid-cols-2 grid-rows-1" // Local + 1 remote
+								: remoteStreamEntries.length === 2
+								? "grid-cols-3 grid-rows-1" // Local + 2 remotes (adjust or keep grid-cols-2 grid-rows-2)
+								: remoteStreamEntries.length === 3
+								? "grid-cols-2 grid-rows-2" // Local + 3 remotes
+								: remoteStreamEntries.length <= 8
+								? `grid-cols-${Math.ceil(
+										Math.sqrt(remoteStreamEntries.length + 1)
+								  )}` // Dynamic grid up to 3x3 (9 total)
+								: "grid-cols-3 grid-rows-3" // Max 9 shown
 						} place-items-center overflow-hidden`}
 					>
-						{/* Local Video (Always present, position might change) */}
+						{/* Local Video */}
 						<div
-							className={`relative w-full h-full rounded-md overflow-hidden shadow-lg border border-border ${
-								remoteStreams.length === 1
-									? "absolute top-2 right-2 sm:top-4 sm:right-4 w-24 h-auto sm:w-32 md:w-40 lg:w-48 z-10 aspect-video" // PIP mode
-									: "aspect-video" // Grid mode
-							}`}
+							className={`relative w-full h-full rounded-md overflow-hidden shadow-lg border border-border aspect-video`}
 						>
 							<VideoPlayer
 								stream={localStream}
 								isLocal={true}
 								isScreen={isScreenSharing}
-								muted={true}
+								muted={true} // Always mute local preview
 								className="w-full h-full"
 							/>
 						</div>
 
 						{/* Remote Videos */}
-						{remoteStreams.map((stream, index) => (
+						{remoteStreamEntries.map(([peerId, stream]) => (
 							<div
-								key={stream.id || `remote-${index}`}
+								key={peerId}
 								className="relative w-full h-full aspect-video rounded-md overflow-hidden shadow-lg border border-border"
 							>
 								<VideoPlayer
 									stream={stream}
 									isLocal={false}
+									peerId={peerId} // Pass peerId for display name
 									className="w-full h-full"
+									// onClick={() => resumeConsumer(consumerId)} // Example: Resume on click if paused
 								/>
 							</div>
 						))}
-						{/* Placeholder if only local video is shown in grid mode */}
-						{remoteStreams.length === 0 && (
+
+						{/* Placeholder if no streams yet */}
+						{!localStream && remoteStreamEntries.length === 0 && (
+							<div className="absolute inset-0 flex items-center justify-center text-muted-foreground flex-col">
+								<User className="h-16 w-16 opacity-30 mb-2" />
+								<span>
+									{roomId ? "Waiting for streams..." : "Join a room to start"}
+								</span>
+							</div>
+						)}
+						{/* Placeholder if only local video is shown */}
+						{localStream && remoteStreamEntries.length === 0 && (
 							<div className="absolute inset-0 flex items-center justify-center text-muted-foreground">
 								Waiting for others...
 							</div>
 						)}
 					</div>
 
-					{/* Call Controls (Bottom Center) - Show when socket is active */}
-					{isCallActive && (
+					{/* Call Controls (Bottom Center) - Show only when in a room */}
+					{roomId && (
 						<footer className="absolute bottom-2 sm:bottom-4 left-1/2 transform -translate-x-1/2 z-20">
 							<CallControls
-								isCallActive={!!roomId && connectionStatus === "connected"} // Active if in room and connected to peers
-								isCalling={false} // 'isCalling' concept less relevant with auto-connect
-								isMuted={isMuted}
-								isVideoEnabled={isVideoEnabled}
+								isCallActive={connectionStatus === "connected" && !!roomId}
+								isCalling={false} // Not applicable
+								isMuted={isMuted} // Use local UI state
+								isVideoEnabled={isVideoEnabled} // Use local UI state
 								isScreenSharing={isScreenSharing}
-								onStartCall={() => {}} // Start call implicitly handled by joining room
-								onHangUp={handleLeaveRoom} // Hangup means leaving the room
-								onToggleMute={toggleMute}
-								onToggleVideo={toggleVideo}
+								onStartCall={() => {}} // Disabled
+								onHangUp={handleLeaveRoom} // Use leave room function
+								onToggleMute={handleToggleMute}
+								onToggleVideo={handleToggleVideo}
 								onToggleScreenShare={toggleScreenSharing}
-								disableStartCall={true} // Disable explicit start button
-								mediaActive={!!localStream} // Enable controls if media is active
+								disableStartCall={true}
+								mediaActive={!!localStream} // Controls enabled if local media exists
 							/>
 						</footer>
 					)}
@@ -262,12 +288,9 @@ export default function Home() {
 					<ChatInterface
 						messages={chatMessages}
 						onSendMessage={sendMessage}
-						// Disabled if not in a room or no peers connected? Or just if socket is down?
-						// Let's disable if not in a room OR connection state isn't 'connected'
-						disabled={!roomId || connectionStatus !== "connected"}
+						disabled={!roomId || connectionStatus !== "connected"} // Disable if not in a room or fully connected
 						className="flex-grow min-h-0"
 					/>
-					{/* Removed Manual Signaling UI */}
 				</aside>
 			</main>
 		</div>
