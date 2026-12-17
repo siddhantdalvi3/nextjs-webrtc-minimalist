@@ -1,36 +1,49 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Next.js WebRTC rooms
 
-## Getting Started
+Group video calls in the browser, with screen sharing and text chat. Media goes through a [mediasoup](https://mediasoup.org/) server (an SFU), so each participant uploads one stream instead of one per person.
 
-First, run the development server:
+This is a learning project, not a production service.
+
+## How it works
+
+- `server.ts` runs Next.js, Socket.IO and the mediasoup workers in one HTTPS process, and hands out workers in turn.
+- `ws/ws_utils.ts` handles signaling over Socket.IO.
+- `hooks/use-webrtc.tsx` manages the client side: joining a room, local media, remote streams, screen sharing and chat.
+- `mediasoup.config.ts` holds the worker and transport settings.
+
+## Run it
+
+You need Node.js, pnpm and OpenSSL. mediasoup downloads a prebuilt worker, or compiles one if none fits your system.
 
 ```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+git clone https://github.com/siddhantdalvi3/nextjs-webrtc-minimalist.git
+cd nextjs-webrtc-minimalist
+pnpm install
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+Newer pnpm versions (tested with 12) stop with an "ignored build scripts" error. Allow mediasoup to install its worker:
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+```bash
+pnpm approve-builds mediasoup
+```
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+The server reads a local certificate from `cert/`. Create a self-signed one:
 
-## Learn More
+```bash
+mkdir -p cert
+openssl req -x509 -newkey rsa:2048 -nodes -days 365 \
+  -keyout cert/key.pem -out cert/cert.pem -subj "/CN=localhost"
+cp cert/cert.pem cert/csr.pem
+```
 
-To learn more about Next.js, take a look at the following resources:
+Then start it:
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+```bash
+pnpm dev
+```
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+Open <https://localhost:3000>, accept the certificate warning, and join the same room from two tabs.
 
-## Deploy on Vercel
+## Built with
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+Next.js 15, React 19, TypeScript, mediasoup, Socket.IO and Tailwind CSS
