@@ -37,7 +37,8 @@ yarn-error.log*
 *.tsbuildinfo
 next-env.d.ts
 
-.genkit/*
 .env*
 
-certificates
+/cert/
+/test-results/
+/playwright-report/

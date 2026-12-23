@@ -1,120 +1,59 @@
-import { createServer } from "https";
-import { parse } from "url";
-import next from "next";
-import { readFileSync } from "fs";
-import { join } from "path";
-import { WebsocketConnection } from "./ws/ws_utils"; // Will create this next
-import { Server as SocketIOServer } from "socket.io";
-import { fileURLToPath } from "url";
 import { createWorker } from "mediasoup";
-import { config, numWorkers } from "./mediasoup.config"; // Import mediasoup config
-import { Worker, WorkerLogLevel, WorkerLogTag } from "mediasoup/types";
+import type { Worker } from "mediasoup/types";
+import next from "next";
+import { existsSync, readFileSync } from "node:fs";
+import { createServer as createHttpServer } from "node:http";
+import { createServer as createHttpsServer } from "node:https";
+import { Server } from "socket.io";
+import { announcedAddress, workerCount } from "./server/config";
+import { handleRooms } from "./server/rooms";
 
-const port = parseInt(process.env.PORT || "3000", 10);
+const port = Number(process.env.PORT) || 3000;
 const dev = process.env.NODE_ENV !== "production";
-const app = next({ dev });
-const handle = app.getRequestHandler();
+const certFiles = { key: "cert/key.pem", cert: "cert/cert.pem" };
 
-const options = {
-	key: readFileSync(join(__dirname, "cert", "key.pem")),
-	cert: readFileSync(join(__dirname, "cert", "cert.pem")),
-	ca: readFileSync(join(__dirname, "cert", "csr.pem")),
-};
-
-// --- Mediasoup Worker Management ---
-const workers: Worker[] = [];
-let nextWorkerIndex = 0;
-
-async function createWorkers() {
-	console.log(`Creating ${numWorkers} mediasoup workers...`);
-	for (let i = 0; i < numWorkers; i++) {
-		const worker = await createWorker({
-			...config.mediasoup.worker, // Spread worker settings from config
-			logLevel: config.mediasoup.worker.logLevel as WorkerLogLevel, // Type assertion
-			logTags: config.mediasoup.worker.logTags as WorkerLogTag[], // Type assertion
-		});
-
+async function startWorkers(): Promise<() => Worker> {
+	const workers = await Promise.all(
+		Array.from({ length: workerCount }, () => createWorker({ logLevel: "warn" })),
+	);
+	for (const worker of workers) {
 		worker.on("died", (error) => {
-			console.error("mediasoup worker died (error: %s)", error);
-			// Implement logic to handle worker death (e.g., restart, migrate rooms)
-			// For now, just exit
+			console.error("A mediasoup worker died, stopping the server:", error);
 			process.exit(1);
 		});
-
-		console.log(`mediasoup worker ${worker.pid} created`);
-		workers.push(worker);
 	}
+	let index = 0;
+	return () => workers[index++ % workers.length];
 }
 
-// Function to get the next worker in a round-robin fashion
-function getMediasoupWorker() {
-	const worker = workers[nextWorkerIndex];
-	nextWorkerIndex = (nextWorkerIndex + 1) % workers.length;
-	return worker;
-}
+async function main() {
+	// Exit before the workers report that they were stopped too.
+	for (const signal of ["SIGINT", "SIGTERM"] as const) process.on(signal, () => process.exit(0));
 
-// --- Server Startup ---
-async function run() {
-	// 1. Create mediasoup workers first
-	await createWorkers();
+	const useHttps = existsSync(certFiles.key) && existsSync(certFiles.cert);
+	const app = next({ dev, port });
+	const [nextWorker] = await Promise.all([startWorkers(), app.prepare()]);
 
-	// 2. Prepare the Next.js app
-	await app.prepare();
+	const handle = app.getRequestHandler();
+	const server = useHttps
+		? createHttpsServer(
+				{ key: readFileSync(certFiles.key), cert: readFileSync(certFiles.cert) },
+				(req, res) => void handle(req, res),
+			)
+		: createHttpServer((req, res) => void handle(req, res));
 
-	// 3. Create the HTTP/HTTPS server
-	let server;
-	if (options) {
-		server = createServer(
-			{ ...options, rejectUnauthorized: false }, // RejectUnauthorized only for local dev
-			(req, res) => {
-				if (!req.url) {
-					res.statusCode = 400;
-					res.end("Bad Request: URL is missing");
-					return;
-				}
-				const parsedUrl = parse(req.url, true);
-				handle(req, res, parsedUrl);
-			}
-		);
-	} else {
-		const http = await import("http"); // Dynamic import for http module
-		server = http.createServer((req, res) => {
-			if (!req.url) {
-				res.statusCode = 400;
-				res.end("Bad Request: URL is missing");
-				return;
-			}
-			const parsedUrl = parse(req.url, true);
-			handle(req, res, parsedUrl);
-		});
-		console.warn(
-			"WARNING: Running in HTTP mode. WebRTC/mediasoup requires HTTPS."
-		);
-	}
+	handleRooms(new Server(server, { transports: ["websocket"] }), nextWorker);
 
-	// 4. Attach Socket.IO
-	const io = new SocketIOServer(server, {
-		cors: { origin: "*" }, // Adjust for production
-		// path: "/mediasoup", // Keep if client uses this path
-		transports: ["websocket"],
-	});
-
-	// 5. Setup Socket.IO event handling (passing the worker getter)
-	WebsocketConnection(io, getMediasoupWorker);
-
-	// 6. Start listening
-	server.listen(port, (err?: Error) => {
-		if (err) throw err;
-		const protocol = options ? "https" : "http";
-		console.log(
-			`> Server listening at ${protocol}://localhost:${port} as ${
-				dev ? "development" : process.env.NODE_ENV
-			}`
-		);
+	server.listen(port, () => {
+		console.log(`Ready on ${useHttps ? "https" : "http"}://localhost:${port}`);
+		console.log(`Media address: ${announcedAddress}`);
+		if (!useHttps) {
+			console.log("No certificate in cert/. Browsers only allow the camera on localhost.");
+		}
 	});
 }
 
-run().catch((ex) => {
-	console.error("Error during server startup:", ex);
+main().catch((error) => {
+	console.error("Could not start the server:", error);
 	process.exit(1);
 });

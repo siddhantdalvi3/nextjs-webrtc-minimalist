@@ -1,125 +1,70 @@
 "use client";
 
-import type { FC } from "react";
-import React, { useState, useRef, useEffect } from "react";
-import { Input } from "@/components/ui/input";
-import { Button } from "@/components/ui/button";
-import { ScrollArea } from "@/components/ui/scroll-area";
 import { Send } from "lucide-react";
-import { format } from "date-fns";
-import { cn } from "@/lib/utils"; // Import cn
-
-interface ChatMessage {
-	id: string;
-	sender: "local" | "remote";
-	text: string;
-	timestamp: number;
-}
+import { useEffect, useRef, useState } from "react";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import type { ChatMessage } from "@/lib/room-client";
+import { MAX_CHAT_LENGTH } from "@/lib/signaling";
+import { cn, guestName } from "@/lib/utils";
 
 interface ChatInterfaceProps {
 	messages: ChatMessage[];
-	onSendMessage: (message: string) => void;
-	disabled?: boolean; // Add disabled prop
-	className?: string; // Allow passing className
+	onSend: (text: string) => void;
 }
 
-const ChatInterface: FC<ChatInterfaceProps> = ({
-	messages,
-	onSendMessage,
-	disabled = false,
-	className,
-}) => {
-	const [newMessage, setNewMessage] = useState("");
-	const scrollAreaRef = useRef<HTMLDivElement>(null);
-	const viewportRef = useRef<HTMLDivElement>(null); // Ref for the viewport div
+const timeFormat = new Intl.DateTimeFormat(undefined, { hour: "2-digit", minute: "2-digit" });
 
-	const handleSend = () => {
-		if (newMessage.trim() && !disabled) {
-			onSendMessage(newMessage);
-			setNewMessage("");
-		}
-	};
+export default function ChatInterface({ messages, onSend }: ChatInterfaceProps) {
+	const [draft, setDraft] = useState("");
+	const listRef = useRef<HTMLDivElement>(null);
 
-	const handleKeyDown = (event: React.KeyboardEvent<HTMLInputElement>) => {
-		if (event.key === "Enter" && !event.shiftKey) {
-			event.preventDefault(); // Prevent newline in input
-			handleSend();
-		}
-	};
-
-	// Scroll to bottom when messages change
 	useEffect(() => {
-		if (viewportRef.current) {
-			viewportRef.current.scrollTop = viewportRef.current.scrollHeight;
-		}
+		listRef.current?.scrollTo({ top: listRef.current.scrollHeight });
 	}, [messages]);
 
 	return (
-		// Ensure flex column and height fill
-		<div className={cn("flex flex-col h-full", className)}>
-			<h3 className="text-base sm:text-lg font-semibold p-2 sm:p-3 border-b text-center shrink-0">
-				Chat
-			</h3>
-			{/* ScrollArea wraps the message list */}
-			<ScrollArea className="flex-grow p-2 sm:p-3" ref={scrollAreaRef}>
-				{/* Viewport ref is applied here */}
-				<div className="space-y-2 sm:space-y-3" ref={viewportRef}>
-					{messages.length === 0 && !disabled && (
-						<p className="text-muted-foreground text-center text-xs sm:text-sm py-4">
-							No messages yet.
+		<section aria-label="Chat" className="flex h-full flex-col">
+			<div ref={listRef} role="log" className="min-h-0 grow space-y-3 overflow-y-auto p-3">
+				{messages.length === 0 && (
+					<p className="py-4 text-center text-sm text-muted-foreground">No messages yet.</p>
+				)}
+				{messages.map((message) => (
+					<div
+						key={message.id}
+						className={cn(
+							"w-fit max-w-[85%] rounded-lg px-3 py-1.5 text-sm",
+							message.own ? "ml-auto bg-primary text-primary-foreground" : "bg-secondary",
+						)}
+					>
+						<p className="text-xs opacity-70">
+							{message.own ? "You" : guestName(message.peerId)},{" "}
+							{timeFormat.format(message.timestamp)}
 						</p>
-					)}
-					{messages.length === 0 && disabled && (
-						<p className="text-muted-foreground text-center text-xs sm:text-sm py-4">
-							Chat unavailable.
-						</p>
-					)}
-					{messages.map((msg) => (
-						<div
-							key={msg.id}
-							className={`flex ${
-								msg.sender === "local" ? "justify-end" : "justify-start"
-							}`}
-						>
-							<div
-								className={`max-w-[80%] rounded-lg px-2 py-1 sm:px-3 sm:py-1.5 text-xs sm:text-sm shadow-sm ${
-									msg.sender === "local"
-										? "bg-primary text-primary-foreground"
-										: "bg-secondary text-secondary-foreground"
-								}`}
-							>
-								<p>{msg.text}</p>
-								<span className="text-[10px] sm:text-xs opacity-70 block text-right mt-0.5">
-									{format(new Date(msg.timestamp), "HH:mm")}
-								</span>
-							</div>
-						</div>
-					))}
-				</div>
-			</ScrollArea>
-			{/* Input area sticks to bottom */}
-			<div className="p-2 sm:p-3 border-t flex items-center gap-2 bg-background shrink-0">
-				<Input
-					placeholder={disabled ? "Chat disabled" : "Send a message..."}
-					value={newMessage}
-					onChange={(e) => setNewMessage(e.target.value)}
-					onKeyDown={handleKeyDown}
-					disabled={disabled}
-					aria-label="Chat message input"
-					className="h-9 text-sm" // Consistent input size
-				/>
-				<Button
-					onClick={handleSend}
-					disabled={disabled || !newMessage.trim()}
-					size="icon"
-					aria-label="Send chat message"
-					className="h-9 w-9 shrink-0"
-				>
-					<Send className="h-4 w-4" />
-				</Button>
+						<p className="whitespace-pre-wrap break-words">{message.text}</p>
+					</div>
+				))}
 			</div>
-		</div>
+			<form
+				className="flex gap-2 border-t p-3"
+				onSubmit={(event) => {
+					event.preventDefault();
+					if (!draft.trim()) return;
+					onSend(draft);
+					setDraft("");
+				}}
+			>
+				<Input
+					placeholder="Send a message"
+					aria-label="Message"
+					value={draft}
+					maxLength={MAX_CHAT_LENGTH}
+					onChange={(event) => setDraft(event.target.value)}
+				/>
+				<Button type="submit" size="icon" aria-label="Send" disabled={!draft.trim()}>
+					<Send />
+				</Button>
+			</form>
+		</section>
 	);
-};
-
-export default ChatInterface;
+}

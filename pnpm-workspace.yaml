@@ -1,4 +1,8 @@
-onlyBuiltDependencies:
-  - mediasoup
-  - sharp
-  - unrs-resolver
+allowBuilds:
+  esbuild: true
+  mediasoup: true
+  sharp: true
+  unrs-resolver: true
+overrides:
+  # Next.js pins an older PostCSS with known security issues.
+  postcss: ^8.5.10
